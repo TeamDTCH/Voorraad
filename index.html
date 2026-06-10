@@ -1,12 +1,834 @@
-ls ~/Downloads/voorraad*
-cp ~/Downloads/index.html ~/Downloads/Voorraad/index.html && cd ~/Downloads/Voorraad && git add . && git commit -m "fix webapp" && git push
-cp ~/Downloads/index.html ~/Downloads/Voorraad/index.html && cd ~/Downloads/Voorraad && git add . && git commit -m "fix webapp" && git push
-ls ~/Downloads/index.html
-cp ~/Downloads/index.html ~/Downloads/Voorraad/index.html && cd ~/Downloads/Voorraad && git add . && git commit -m "fix webapp" && git push
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Voorraadtracker DTCH</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap');
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f7f6f2;--surface:#fff;--border:#e2e0d8;--border-light:#eeece6;
+  --text:#1c1b18;--muted:#7a7870;
+  --green:#166534;--green-bg:#dcfce7;
+  --red:#991b1b;--red-bg:#fee2e2;
+  --yellow:#92400e;--yellow-bg:#fef3c7;
+  --blue:#1e40af;--blue-bg:#dbeafe;
+  --mono:'DM Mono',monospace;--sans:'DM Sans',sans-serif;
+  --r:8px;--rlg:12px;
+}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:100vh;font-size:14px}
+header{background:var(--text);color:#fff;padding:0 32px;height:56px;display:flex;align-items:center;justify-content:space-between}
+header h1{font-size:13px;font-weight:500;letter-spacing:.1em;text-transform:uppercase}
+.conn{display:flex;align-items:center;gap:7px;font-size:11px;font-family:var(--mono);opacity:.7}
+.dot{width:6px;height:6px;border-radius:50%;background:#4ade80}.dot.off{background:#f87171}
+.wrap{max-width:1400px;margin:0 auto;padding:24px}
+.cfg{background:var(--yellow-bg);border:1px solid #fcd34d;border-radius:var(--rlg);padding:20px 24px;margin-bottom:20px}
+.cfg h3{font-size:13px;font-weight:600;color:var(--yellow);margin-bottom:10px}
+.cfg-row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.cfg-row input{font-size:12px;font-family:var(--mono);padding:8px 12px;border:1px solid #fcd34d;border-radius:var(--r);background:#fff;color:var(--text);width:320px}
+.tabs{display:flex;border-bottom:1px solid var(--border);margin-bottom:24px}
+.tab{padding:10px 18px;font-size:13px;font-weight:400;border:none;background:none;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;font-family:var(--sans);transition:color .15s}
+.tab:hover{color:var(--text)}.tab.active{color:var(--text);border-bottom-color:var(--text);font-weight:600}
+.panel{display:none}.panel.active{display:block}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:24px}
+.stat{background:var(--surface);border:1px solid var(--border-light);border-radius:var(--r);padding:16px}
+.stat .lbl{font-size:10px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+.stat .val{font-size:22px;font-weight:300;font-family:var(--mono);line-height:1}
+.stat .sub{font-size:11px;color:var(--muted);margin-top:4px}
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;background:var(--surface);border:1px solid var(--border-light);border-radius:var(--r);padding:14px 16px;margin-bottom:16px}
+.fg{display:flex;flex-direction:column;gap:3px}
+.fg label{font-size:10px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:.05em}
+.filters input,.filters select{font-size:13px;padding:7px 10px;border:1px solid var(--border);border-radius:var(--r);background:var(--bg);color:var(--text);width:160px;font-family:var(--sans)}
+.card{background:var(--surface);border:1px solid var(--border-light);border-radius:var(--rlg);overflow:hidden;margin-bottom:16px}
+.card-hdr{padding:12px 16px;border-bottom:1px solid var(--border-light);background:#fafaf7;display:flex;align-items:center;justify-content:space-between}
+.card-hdr .t{font-size:13px;font-weight:600}
+.card-hdr .m{font-size:11px;color:var(--muted);font-family:var(--mono)}
+.tbl-wrap{overflow-x:auto;max-height:480px;overflow-y:auto}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{background:#fafaf7;padding:8px 12px;text-align:left;font-size:10px;font-weight:600;color:var(--muted);border-bottom:1px solid var(--border-light);position:sticky;top:0;white-space:nowrap;font-family:var(--mono);text-transform:uppercase;letter-spacing:.04em}
+td{padding:8px 12px;border-bottom:1px solid var(--border-light);white-space:nowrap}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:#fafaf7}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:600;font-family:var(--mono)}
+.badge.ok{background:var(--green-bg);color:var(--green)}
+.badge.warn{background:var(--yellow-bg);color:var(--yellow)}
+.badge.err{background:var(--red-bg);color:var(--red)}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);font-size:13px;font-family:var(--sans);cursor:pointer;color:var(--text);transition:all .12s}
+.btn:hover{background:#f0efea;border-color:var(--text)}.btn.primary{background:var(--text);color:#fff;border-color:var(--text)}.btn.primary:hover{background:#333}
+.notice{display:flex;align-items:flex-start;gap:8px;padding:12px 14px;border-radius:var(--r);font-size:13px;margin-bottom:12px;line-height:1.5}
+.notice.info{background:var(--blue-bg);color:var(--blue)}
+.notice.warn{background:var(--yellow-bg);color:var(--yellow)}
+.notice.success{background:var(--green-bg);color:var(--green)}
+.notice.err{background:var(--red-bg);color:var(--red)}
+.empty{text-align:center;padding:48px;color:var(--muted);font-size:13px}
+.spin{display:inline-block;width:13px;height:13px;border:2px solid var(--border);border-top-color:var(--text);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:5px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.dr td{background:#fff5f5!important}.wr td{background:#fffbeb!important}
+.form-group{display:flex;flex-direction:column;gap:4px;margin-bottom:14px;max-width:280px}
+.form-group label{font-size:10px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:.05em}
+.form-group select{font-size:13px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);color:var(--text);font-family:var(--sans)}
+::-webkit-scrollbar{width:5px;height:5px}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Voorraadtracker DTCH</h1>
+  <div style="display:flex;align-items:center;gap:16px">
+    <div class="conn"><span class="dot off" id="dot"></span><span id="connTxt">Niet verbonden</span></div>
+    <button onclick="clearConfig()" style="background:none;border:1px solid rgba(255,255,255,0.2);color:rgba(255,255,255,0.6);padding:4px 10px;border-radius:4px;font-size:11px;font-family:var(--mono);cursor:pointer">Uitloggen</button>
+  </div>
+</header>
+<div class="wrap">
+  <!-- Login overlay -->
+  <div id="loginOverlay" style="position:fixed;inset:0;background:var(--bg);z-index:1000;display:flex;align-items:center;justify-content:center">
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--rlg);padding:40px;width:340px;box-shadow:0 4px 24px rgba(0,0,0,0.08)">
+      <div style="text-align:center;margin-bottom:28px">
+        <div style="font-size:11px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:6px">DTCH Raamdecoratie</div>
+        <h2 style="font-size:18px;font-weight:500">Voorraadtracker</h2>
+      </div>
+      <div style="margin-bottom:14px">
+        <label style="font-size:11px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:4px">Gebruikersnaam</label>
+        <input id="loginUser" type="text" placeholder="Team DTCH" style="width:100%;font-size:14px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r);background:var(--bg);color:var(--text)" onkeyup="if(event.key==='Enter')doLogin()">
+      </div>
+      <div style="margin-bottom:20px">
+        <label style="font-size:11px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:4px">Wachtwoord</label>
+        <input id="loginPass" type="password" placeholder="••••••••" style="width:100%;font-size:14px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r);background:var(--bg);color:var(--text)" onkeyup="if(event.key==='Enter')doLogin()">
+      </div>
+      <button onclick="doLogin()" style="width:100%;padding:11px;background:var(--text);color:#fff;border:none;border-radius:var(--r);font-size:14px;font-family:var(--sans);cursor:pointer;font-weight:500">Inloggen</button>
+      <div id="loginErr" style="margin-top:10px;font-size:12px;color:var(--red);text-align:center"></div>
+    </div>
+  </div>
 
-cp ~/Downloads/index.html ~/Downloads/Voorraad/index.html
-cd ~/Downloads/Voorraad
-git add .
-git commit -m "fix webapp"
-git push
-cd ~/Downloads/Voorraad && git remote set-url origin https://TeamDTCH@github.com/TeamDTCH/Voorraad.git && git push
+  <div class="tabs">
+    <button class="tab active" data-tab="dash">Dashboard</button>
+    <button class="tab" data-tab="voorraad">Voorraad</button>
+    <button class="tab" data-tab="familie">Familie SKU</button>
+    <button class="tab" data-tab="alerts">Alerts</button>
+    <button class="tab" data-tab="log">Importlog</button>
+    <button class="tab" data-tab="exp">Export</button>
+  </div>
+
+  <div id="tab-dash" class="panel active"><div id="dashContent"></div></div>
+  <div id="tab-voorraad" class="panel">
+    <div class="filters">
+      <div class="fg"><label>SKU</label><input type="text" id="vSku" placeholder="Zoek SKU..."></div>
+      <div class="fg"><label>Familie SKU</label><input type="text" id="vFam" placeholder="bijv. RL-EASY-VD"></div>
+      <div class="fg"><label>Categorie</label><input type="text" id="vCat" placeholder="Zoek categorie..."></div>
+      <div class="fg" style="justify-content:flex-end"><label>&nbsp;</label>
+        <div style="display:flex;gap:6px">
+          <button class="btn primary" onclick="loadVoorraad()">Zoeken</button>
+          <button class="btn" onclick="clearV()">Wis</button>
+        </div>
+      </div>
+    </div>
+    <div id="vContent"></div>
+  </div>
+  <div id="tab-familie" class="panel">
+    <div class="filters">
+      <div class="fg"><label>Familie SKU</label><input type="text" id="fFam" placeholder="bijv. RL-EASY-VD"></div>
+      <div class="fg" style="justify-content:flex-end"><label>&nbsp;</label>
+        <div style="display:flex;gap:6px">
+          <button class="btn primary" onclick="loadFamilie()">Zoeken</button>
+          <button class="btn" onclick="document.getElementById('fFam').value='';loadFamilie()">Wis</button>
+        </div>
+      </div>
+    </div>
+    <div id="fContent"></div>
+  </div>
+  <div id="tab-alerts" class="panel"><div id="aContent"></div></div>
+  <div id="tab-log" class="panel"><div id="lContent"></div></div>
+  <div id="tab-exp" class="panel">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:20px">
+      <!-- Linker kolom: filters -->
+      <div>
+        <p style="font-size:13px;font-weight:600;margin-bottom:14px">1. Kies periode</p>
+        <div style="display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap">
+          <div class="fg"><label>Van datum</label><input type="date" id="expVan" style="width:150px"></div>
+          <div class="fg"><label>Tot datum</label><input type="date" id="expTot" style="width:150px"></div>
+        </div>
+
+        <p style="font-size:13px;font-weight:600;margin-bottom:10px">2. Zoek en selecteer SKUs</p>
+        <div style="display:flex;gap:8px;margin-bottom:10px">
+          <input type="text" id="expSkuZoek" placeholder="Zoek op SKU, titel of familie SKU..." style="flex:1;font-size:13px;padding:7px 10px;border:1px solid var(--border);border-radius:var(--r);background:var(--bg);color:var(--text)">
+          <button class="btn" onclick="expZoek()">Zoeken</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:10px">
+          <button class="btn" style="font-size:12px;padding:5px 10px" onclick="expSelectAll()">Alles selecteren</button>
+          <button class="btn" style="font-size:12px;padding:5px 10px" onclick="expDeselectAll()">Deselecteer alles</button>
+          <span id="expSelCount" style="font-size:12px;color:var(--muted);font-family:var(--mono);align-self:center">0 geselecteerd</span>
+        </div>
+        <div id="expSkuLijst" style="max-height:320px;overflow-y:auto;border:1px solid var(--border-light);border-radius:var(--r);background:var(--surface)"></div>
+      </div>
+
+      <!-- Rechter kolom: preview & download -->
+      <div>
+        <p style="font-size:13px;font-weight:600;margin-bottom:14px">3. Download</p>
+        <div class="form-group"><label>Wat exporteren</label>
+          <select id="expType">
+            <option value="historie">Voorraadhistorie per dag (met gemiste omzet)</option>
+            <option value="actueel">Alleen actuele voorraad</option>
+            <option value="gemist">Alleen gemiste omzet overzicht</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:4px;margin-bottom:16px">
+          <button class="btn primary" onclick="doExport('csv')">Download CSV</button>
+          <button class="btn" onclick="doExport('xlsx')">Download Excel</button>
+        </div>
+        <div id="expMsg"></div>
+        <div id="expPreview"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const {createClient}=supabase;
+let sb=null, allData=null, snapDate=null;
+
+// ── Credentials (hardcoded voor gedeeld gebruik) ──────────
+const SB_URL = 'https://fbizhzvtwkolcvhcyvpa.supabase.co';
+const SB_KEY = 'sb_publishable_EGrgiGwjzuldw3HHzrHSDQ_j6bDG8yp';
+const TEAM_USER = 'Team DTCH';
+const TEAM_PASS = 'welkom123';
+
+function doLogin(){
+  const user = document.getElementById('loginUser').value.trim();
+  const pass = document.getElementById('loginPass').value;
+  if(user === TEAM_USER && pass === TEAM_PASS){
+    sessionStorage.setItem('pf_auth','1');
+    document.getElementById('loginOverlay').style.display='none';
+    snapDate = new Date('2026-06-04');
+    initSB(SB_URL, SB_KEY);
+  } else {
+    document.getElementById('loginErr').textContent = 'Onjuiste inloggegevens.';
+    document.getElementById('loginPass').value='';
+  }
+}
+
+function loadConfig(){
+  snapDate = new Date('2026-06-04');
+  // Check of al ingelogd in deze sessie
+  if(sessionStorage.getItem('pf_auth')==='1'){
+    document.getElementById('loginOverlay').style.display='none';
+    initSB(SB_URL, SB_KEY);
+  }
+}
+
+function saveConfig(){ /* niet meer nodig */ }
+function clearConfig(){
+  sessionStorage.removeItem('pf_auth');
+  sb=null; setConn(false);
+  document.getElementById('loginOverlay').style.display='flex';
+}
+
+async function initSB(url,key){
+  try{
+    sb=createClient(url,key);
+    const {error}=await sb.from('voorraad_historie').select('id').limit(1);
+    if(error) throw error;
+    setConn(true);
+    // cfgBox removed - login handled by loginOverlay
+    await loadAllData();
+    loadDash();
+  }catch(e){setConn(false);alert('Verbinding mislukt: '+e.message);}
+}
+
+function setConn(ok){
+  document.getElementById('dot').className='dot'+(ok?'':' off');
+  document.getElementById('connTxt').textContent=ok?'Verbonden':'Niet verbonden';
+}
+
+// ── Laad alle data in geheugen ──────────────────────────
+async function loadAllData(){
+  // Producten ophalen
+  let prod=[], from=0, done=false;
+  while(!done){
+    const {data:d}=await sb.from('producten').select('sku,familie_sku,titel,category,kleur').range(from,from+999);
+    prod.push(...(d||[])); done=(d||[]).length<1000; from+=1000;
+  }
+  const prodMap={};
+  prod.forEach(p=>prodMap[p.sku]=p);
+
+  // Alle voorraadhistorie ophalen
+  let vh=[], from2=0, done2=false;
+  while(!done2){
+    const {data:d}=await sb.from('voorraad_historie').select('*').range(from2,from2+999);
+    vh.push(...(d||[])); done2=(d||[]).length<1000; from2+=1000;
+  }
+
+  // Laatste snapshot per SKU
+  const latest={};
+  // Sorteer op datum desc zodat laatste bovenaan staat
+  vh.sort((a,b)=>new Date(b._import_datum)-new Date(a._import_datum));
+  vh.forEach(r=>{if(!latest[r.sku])latest[r.sku]=r;});
+
+  // Vroegste snapshot per SKU (voor out of stock berekening)
+  const earliest={};
+  vh.sort((a,b)=>new Date(a._import_datum)-new Date(b._import_datum));
+  vh.forEach(r=>{if(!earliest[r.sku])earliest[r.sku]=r;});
+
+  const today=new Date();
+
+  // Combineer
+  const combined=Object.values(latest).map(r=>{
+    const p=prodMap[r.sku]||{};
+    const qty=parseFloat(r.quantity_available)||0;
+    const sold30=parseFloat(r.quantity_sold_30_days)||0;
+    const soldTot=parseFloat(r.quantity_sold_total)||0;
+    const prijs=parseFloat(r.sell_price_eur)||0;
+    const dpd=Math.round((sold30/30)*10)/10;
+
+    // Dagen voorraad
+    const dagenVrr=dpd>0?Math.round(qty/dpd):null;
+    const stockoutDatum=dpd>0?new Date(Date.now()+dagenVrr*86400000):null;
+
+    // Out of stock berekening
+    let outOfStockDagen=null, gemistPerDag=0, gemisteTotaal=0;
+    if(qty===0&&sold30>0){
+      // Gebruik vroegste snapshot als startpunt, of geconfigureerde snap datum
+      const eersteSnap=earliest[r.sku]?new Date(earliest[r.sku]._import_datum):snapDate;
+      const startDatum=snapDate&&snapDate<eersteSnap?snapDate:eersteSnap;
+      outOfStockDagen=Math.round((today-startDatum)/(86400000));
+      gemistPerDag=Math.round(dpd*prijs*100)/100;
+      gemisteTotaal=Math.round(outOfStockDagen*dpd*prijs);
+    }
+
+    return {
+      sku:r.sku,
+      familie_sku:p.familie_sku||'',
+      titel:p.titel||'',
+      category:p.category||'',
+      kleur:p.kleur||'',
+      voorraad:qty,
+      verkoop_30d:sold30,
+      verkoop_totaal:soldTot,
+      verkoopprijs:prijs,
+      verkoop_per_dag:dpd,
+      dagen_voorraad:dagenVrr,
+      verwachte_stockout:stockoutDatum?stockoutDatum.toLocaleDateString('nl-NL'):'—',
+      voorraadwaarde:Math.round(qty*prijs),
+      out_of_stock_dagen:outOfStockDagen,
+      gemist_per_dag:gemistPerDag,
+      gemiste_omzet:gemisteTotaal,
+      expected_stock_purchase_date:r.expected_stock_purchase_date||'',
+      import_datum:r._import_datum||'',
+    };
+  });
+
+  allData={prodMap, combined, vh};
+}
+
+// ── Dashboard ────────────────────────────────────────────
+async function loadDash(){
+  if(!sb||!allData) return;
+  const {combined}=allData;
+  const totVrr=combined.reduce((s,r)=>s+r.voorraad,0);
+  const totWaarde=combined.reduce((s,r)=>s+r.voorraadwaarde,0);
+  const totVerk30=combined.reduce((s,r)=>s+r.verkoop_30d,0);
+  const outOfStock=combined.filter(r=>r.voorraad===0&&r.verkoop_30d>0);
+  const bijnaOp=combined.filter(r=>r.dagen_voorraad!==null&&r.dagen_voorraad<=14&&r.voorraad>0);
+  const totGemist=combined.reduce((s,r)=>s+(r.gemiste_omzet||0),0);
+  const gemistPerDag=combined.reduce((s,r)=>s+(r.gemist_per_dag||0),0);
+  const uniekeFam=new Set(combined.map(r=>r.familie_sku).filter(f=>f)).size;
+
+  let html=`<div class="stats">
+    <div class="stat"><div class="lbl">Actieve SKUs</div><div class="val">${combined.length.toLocaleString('nl-NL')}</div></div>
+    <div class="stat"><div class="lbl">Totaal voorraad</div><div class="val">${totVrr.toLocaleString('nl-NL')}</div><div class="sub">stuks</div></div>
+    <div class="stat"><div class="lbl">Voorraadwaarde</div><div class="val">€${Math.round(totWaarde).toLocaleString('nl-NL')}</div><div class="sub">sell price × qty</div></div>
+    <div class="stat"><div class="lbl">Verkoop 30d</div><div class="val">${totVerk30.toLocaleString('nl-NL')}</div><div class="sub">stuks</div></div>
+    <div class="stat"><div class="lbl">Familie SKUs</div><div class="val">${uniekeFam}</div></div>
+    <div class="stat" style="border-color:#fca5a5"><div class="lbl">Out of stock</div><div class="val" style="color:var(--red)">${outOfStock.length}</div><div class="sub">met verkopen</div></div>
+    <div class="stat" style="border-color:#fcd34d"><div class="lbl">Bijna op</div><div class="val" style="color:var(--yellow)">${bijnaOp.length}</div><div class="sub">≤14 dagen</div></div>
+    <div class="stat" style="border-color:#fca5a5"><div class="lbl">Gemiste omzet</div><div class="val" style="color:var(--red)">€${Math.round(totGemist).toLocaleString('nl-NL')}</div><div class="sub">€${Math.round(gemistPerDag).toLocaleString('nl-NL')}/dag</div></div>
+  </div>`;
+
+  if(outOfStock.length){
+    const top=outOfStock.sort((a,b)=>b.gemiste_omzet-a.gemiste_omzet).slice(0,10);
+    html+=`<div class="notice err">🔴 ${outOfStock.length} SKUs zijn out of stock — totaal gemiste omzet: <strong>€${Math.round(totGemist).toLocaleString('nl-NL')}</strong> (verkoop/dag × prijs × dagen out of stock)</div>`;
+    html+=`<div class="card"><div class="card-hdr"><span class="t">Top gemiste omzet (out of stock)</span><span class="m">gesorteerd op gemiste omzet</span></div><div class="tbl-wrap"><table><thead><tr>
+      <th>SKU</th><th>Familie SKU</th><th>Titel</th><th>Verkoop/dag</th><th>Prijs</th><th>Dagen OOS</th><th>Gemist/dag</th><th>Totaal gemist</th><th>Verwachte levering</th>
+    </tr></thead><tbody>`;
+    top.forEach(r=>{
+      html+=`<tr class="dr">
+        <td style="font-family:var(--mono);font-size:12px">${esc(r.sku)}</td>
+        <td style="font-family:var(--mono);font-size:12px">${esc(r.familie_sku)}</td>
+        <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis">${esc(r.titel)}</td>
+        <td style="font-family:var(--mono)">${r.verkoop_per_dag}/dag</td>
+        <td style="font-family:var(--mono)">€${r.verkoopprijs.toFixed(2)}</td>
+        <td style="font-family:var(--mono);font-weight:600">${r.out_of_stock_dagen}d</td>
+        <td style="font-family:var(--mono)">€${r.gemist_per_dag.toFixed(0)}/dag</td>
+        <td style="font-family:var(--mono);font-weight:600;color:var(--red)">€${r.gemiste_omzet.toLocaleString('nl-NL')}</td>
+        <td style="font-size:11px;font-family:var(--mono)">${esc(r.expected_stock_purchase_date||'—')}</td>
+      </tr>`;
+    });
+    html+='</tbody></table></div></div>';
+  }
+
+  const {data:logs}=await sb.from('import_log').select('*').order('imported_at',{ascending:false}).limit(5);
+  if(logs&&logs.length){
+    html+=`<div class="card"><div class="card-hdr"><span class="t">Recente imports</span></div><div class="tbl-wrap"><table><thead><tr><th>Bestand</th><th>Datum</th><th>Regels</th><th>Status</th></tr></thead><tbody>`;
+    logs.forEach(l=>{
+      const dt=new Date(l.imported_at);
+      html+=`<tr><td>${esc(l.filename)}</td><td style="font-family:var(--mono);font-size:11px">${dt.toLocaleDateString('nl-NL')} ${dt.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'})}</td><td style="font-family:var(--mono)">${l.row_count||0}</td><td><span class="badge ${l.status==='succes'?'ok':'err'}">${l.status}</span></td></tr>`;
+    });
+    html+='</tbody></table></div></div>';
+  }else{
+    html+=`<div class="notice info">ℹ️ Data geladen via directe upload op 4 juni 2026. Toekomstige imports via de watcher verschijnen hier automatisch.</div>`;
+  }
+
+  document.getElementById('dashContent').innerHTML=html;
+}
+
+// ── Voorraad tab ─────────────────────────────────────────
+function loadVoorraad(){
+  if(!allData) return;
+  const sku=document.getElementById('vSku').value.trim().toLowerCase();
+  const fam=document.getElementById('vFam').value.trim().toLowerCase();
+  const cat=document.getElementById('vCat').value.trim().toLowerCase();
+
+  let rows=allData.combined.filter(r=>{
+    if(sku&&!r.sku.toLowerCase().includes(sku)) return false;
+    if(fam&&!r.familie_sku.toLowerCase().includes(fam)) return false;
+    if(cat&&!r.category.toLowerCase().includes(cat)) return false;
+    return true;
+  }).sort((a,b)=>b.verkoop_30d-a.verkoop_30d);
+
+  let html=`<div class="card"><div class="card-hdr"><span class="t">Voorraad per SKU</span><span class="m">${rows.length.toLocaleString('nl-NL')} resultaten</span></div><div class="tbl-wrap"><table><thead><tr>
+    <th>SKU</th><th>Familie SKU</th><th>Titel</th><th>Categorie</th><th>Voorraad</th>
+    <th>Verkoop 30d</th><th>Per dag</th><th>Dagen voorraad</th><th>Verwachte stockout</th>
+    <th>Voorraadwaarde</th><th>Prijs</th><th>OOS dagen</th><th>Gemiste omzet</th>
+  </tr></thead><tbody>`;
+
+  rows.slice(0,500).forEach(r=>{
+    const rc=r.voorraad===0?'dr':(r.dagen_voorraad!==null&&r.dagen_voorraad<=14?'wr':'');
+    html+=`<tr class="${rc}">
+      <td style="font-family:var(--mono);font-size:12px;font-weight:500">${esc(r.sku)}</td>
+      <td style="font-family:var(--mono);font-size:12px">${esc(r.familie_sku)}</td>
+      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis" title="${esc(r.titel)}">${esc(r.titel)}</td>
+      <td>${esc(r.category)}</td>
+      <td style="font-family:var(--mono);color:${r.voorraad===0?'var(--red)':'inherit'};font-weight:${r.voorraad===0?600:400}">${r.voorraad}</td>
+      <td style="font-family:var(--mono)">${r.verkoop_30d}</td>
+      <td style="font-family:var(--mono)">${r.verkoop_per_dag}/dag</td>
+      <td style="font-family:var(--mono);color:${r.dagen_voorraad!==null&&r.dagen_voorraad<=7?'var(--red)':r.dagen_voorraad!==null&&r.dagen_voorraad<=14?'var(--yellow)':'inherit'}">${r.dagen_voorraad!==null?r.dagen_voorraad+'d':'—'}</td>
+      <td style="font-family:var(--mono);font-size:11px">${r.verwachte_stockout}</td>
+      <td style="font-family:var(--mono)">€${r.voorraadwaarde.toLocaleString('nl-NL')}</td>
+      <td style="font-family:var(--mono)">€${r.verkoopprijs.toFixed(2)}</td>
+      <td style="font-family:var(--mono);color:${r.out_of_stock_dagen?'var(--red)':'var(--muted)'}">${r.out_of_stock_dagen?r.out_of_stock_dagen+'d':'—'}</td>
+      <td style="font-family:var(--mono);color:${r.gemiste_omzet?'var(--red)':'var(--muted)'};font-weight:${r.gemiste_omzet?600:400}">${r.gemiste_omzet?'€'+r.gemiste_omzet.toLocaleString('nl-NL'):'—'}</td>
+    </tr>`;
+  });
+  html+='</tbody></table></div></div>';
+  if(rows.length>500) html+=`<p style="font-size:12px;color:var(--muted);margin-top:6px;font-family:var(--mono)">Toont 500 van ${rows.length} resultaten.</p>`;
+  document.getElementById('vContent').innerHTML=html;
+}
+
+function clearV(){
+  ['vSku','vFam','vCat'].forEach(id=>document.getElementById(id).value='');
+  loadVoorraad();
+}
+
+// ── Familie SKU tab ──────────────────────────────────────
+function loadFamilie(){
+  if(!allData) return;
+  const fam=document.getElementById('fFam').value.trim().toLowerCase();
+
+  const famMap={};
+  allData.combined.forEach(r=>{
+    const f=r.familie_sku; if(!f) return;
+    if(!famMap[f]) famMap[f]={familie_sku:f,category:r.category,skus:0,voorraad:0,verkoop_30d:0,verkoop_totaal:0,waarde:0,gemist:0,oos_skus:0,bijna_skus:0};
+    famMap[f].skus++;
+    famMap[f].voorraad+=r.voorraad;
+    famMap[f].verkoop_30d+=r.verkoop_30d;
+    famMap[f].verkoop_totaal+=r.verkoop_totaal;
+    famMap[f].waarde+=r.voorraadwaarde;
+    famMap[f].gemist+=r.gemiste_omzet||0;
+    if(r.voorraad===0&&r.verkoop_30d>0) famMap[f].oos_skus++;
+    if(r.dagen_voorraad!==null&&r.dagen_voorraad<=14&&r.voorraad>0) famMap[f].bijna_skus++;
+  });
+
+  let rows=Object.values(famMap);
+  if(fam) rows=rows.filter(r=>r.familie_sku.toLowerCase().includes(fam));
+  rows.sort((a,b)=>b.verkoop_30d-a.verkoop_30d);
+
+  let html=`<div class="card"><div class="card-hdr"><span class="t">Overzicht per familie SKU</span><span class="m">${rows.length} families</span></div><div class="tbl-wrap"><table><thead><tr>
+    <th>Familie SKU</th><th>Categorie</th><th>SKUs</th><th>Totaal voorraad</th>
+    <th>Verkoop 30d</th><th>Verkoop totaal</th><th>Voorraadwaarde</th>
+    <th>OOS SKUs</th><th>Bijna op</th><th>Gemiste omzet</th>
+  </tr></thead><tbody>`;
+
+  rows.forEach(r=>{
+    const rc=r.oos_skus>0?'dr':r.bijna_skus>0?'wr':'';
+    html+=`<tr class="${rc}">
+      <td style="font-family:var(--mono);font-size:12px;font-weight:600">${esc(r.familie_sku)}</td>
+      <td>${esc(r.category)}</td>
+      <td style="font-family:var(--mono)">${r.skus}</td>
+      <td style="font-family:var(--mono)">${r.voorraad.toLocaleString('nl-NL')}</td>
+      <td style="font-family:var(--mono);font-weight:500">${r.verkoop_30d.toLocaleString('nl-NL')}</td>
+      <td style="font-family:var(--mono)">${r.verkoop_totaal.toLocaleString('nl-NL')}</td>
+      <td style="font-family:var(--mono)">€${r.waarde.toLocaleString('nl-NL')}</td>
+      <td style="font-family:var(--mono);color:${r.oos_skus>0?'var(--red)':'inherit'}">${r.oos_skus>0?r.oos_skus+'  SKUs':'—'}</td>
+      <td style="font-family:var(--mono);color:${r.bijna_skus>0?'var(--yellow)':'inherit'}">${r.bijna_skus>0?r.bijna_skus+' SKUs':'—'}</td>
+      <td style="font-family:var(--mono);color:${r.gemist>0?'var(--red)':'inherit'};font-weight:${r.gemist>0?600:400}">${r.gemist>0?'€'+r.gemist.toLocaleString('nl-NL'):'—'}</td>
+    </tr>`;
+  });
+  html+='</tbody></table></div></div>';
+  document.getElementById('fContent').innerHTML=html;
+}
+
+// ── Alerts tab ───────────────────────────────────────────
+function loadAlerts(){
+  if(!allData) return;
+  const {combined}=allData;
+
+  // 🔴 Out of stock MET recente verkopen (actief probleem)
+  const oosActief=combined.filter(r=>r.voorraad===0&&r.verkoop_30d>0).sort((a,b)=>b.gemiste_omzet-a.gemiste_omzet);
+
+  // 🟠 Out of stock ZONDER recente verkopen maar WEL historische verkopen (waarschijnlijk al lang OOS)
+  const oosHistorisch=combined.filter(r=>r.voorraad===0&&r.verkoop_30d===0&&r.verkoop_totaal>0).sort((a,b)=>b.verkoop_totaal-a.verkoop_totaal);
+
+  // ⚫ Out of stock en nooit verkocht
+  const oosNooit=combined.filter(r=>r.voorraad===0&&r.verkoop_totaal===0);
+
+  // 🟡 Bijna op
+  const bijna=combined.filter(r=>r.dagen_voorraad!==null&&r.dagen_voorraad<=14&&r.voorraad>0).sort((a,b)=>a.dagen_voorraad-b.dagen_voorraad);
+
+  // 🐌 Slow movers
+  const slowMovers=combined.filter(r=>r.voorraad>50&&r.verkoop_30d===0&&r.verkoop_totaal>0).sort((a,b)=>b.voorraadwaarde-a.voorraadwaarde);
+
+  const totGemist=oosActief.reduce((s,r)=>s+(r.gemiste_omzet||0),0);
+  const gemistPerDag=oosActief.reduce((s,r)=>s+(r.gemist_per_dag||0),0);
+
+  let html=`<div class="stats" style="margin-bottom:20px">
+    <div class="stat" style="border-color:#fca5a5"><div class="lbl">🔴 OOS met vraag</div><div class="val" style="color:var(--red)">${oosActief.length}</div><div class="sub">verkopen in 30d</div></div>
+    <div class="stat" style="border-color:#fb923c"><div class="lbl">🟠 OOS waarschijnlijk lang</div><div class="val" style="color:#c2410c">${oosHistorisch.length}</div><div class="sub">wel historische verkopen</div></div>
+    <div class="stat" style="border-color:#d1d5db"><div class="lbl">⚫ OOS nooit verkocht</div><div class="val" style="color:var(--muted)">${oosNooit.length}</div><div class="sub">mogelijk uitgesteld</div></div>
+    <div class="stat" style="border-color:#fcd34d"><div class="lbl">🟡 Bijna op</div><div class="val" style="color:var(--yellow)">${bijna.length}</div><div class="sub">≤14 dagen voorraad</div></div>
+    <div class="stat" style="border-color:#fca5a5"><div class="lbl">Gemiste omzet</div><div class="val" style="color:var(--red)">€${Math.round(totGemist).toLocaleString('nl-NL')}</div><div class="sub">€${Math.round(gemistPerDag).toLocaleString('nl-NL')}/dag</div></div>
+  </div>`;
+
+  // 🔴 OOS met actieve vraag
+  if(oosActief.length){
+    html+=`<div class="notice err">🔴 ${oosActief.length} SKUs out of stock met recente verkopen — €${Math.round(gemistPerDag).toLocaleString('nl-NL')}/dag gemist — totaal €${Math.round(totGemist).toLocaleString('nl-NL')} (verkoop/dag × prijs × dagen OOS)</div>`;
+    html+=`<div class="card"><div class="card-hdr"><span class="t">🔴 Out of stock — actief probleem (verkopen in 30d)</span><span class="m">${oosActief.length} SKUs</span></div><div class="tbl-wrap"><table><thead><tr>
+      <th>SKU</th><th>Familie SKU</th><th>Titel</th><th>Verkoop 30d</th><th>Per dag</th><th>Prijs</th><th>OOS dagen</th><th>Gemist/dag</th><th>Totaal gemist</th><th>Verwachte levering</th>
+    </tr></thead><tbody>`;
+    oosActief.forEach(r=>{
+      html+=`<tr class="dr">
+        <td style="font-family:var(--mono);font-size:12px">${esc(r.sku)}</td>
+        <td style="font-family:var(--mono);font-size:12px">${esc(r.familie_sku)}</td>
+        <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis" title="${esc(r.titel)}">${esc(r.titel)}</td>
+        <td style="font-family:var(--mono)">${r.verkoop_30d}</td>
+        <td style="font-family:var(--mono)">${r.verkoop_per_dag}/dag</td>
+        <td style="font-family:var(--mono)">€${r.verkoopprijs.toFixed(2)}</td>
+        <td style="font-family:var(--mono);font-weight:600;color:var(--red)">${r.out_of_stock_dagen}d</td>
+        <td style="font-family:var(--mono)">€${r.gemist_per_dag.toFixed(0)}/dag</td>
+        <td style="font-family:var(--mono);font-weight:600;color:var(--red)">€${r.gemiste_omzet.toLocaleString('nl-NL')}</td>
+        <td style="font-family:var(--mono);font-size:11px">${esc(r.expected_stock_purchase_date||'—')}</td>
+      </tr>`;
+    });
+    html+='</tbody></table></div></div>';
+  }
+
+  // 🟠 OOS zonder recente verkopen maar met historische verkopen
+  if(oosHistorisch.length){
+    html+=`<div class="notice warn" style="background:#fff7ed;color:#c2410c;border-left:3px solid #fb923c">🟠 ${oosHistorisch.length} SKUs zijn out of stock zonder recente verkopen — waarschijnlijk al langere tijd uitverkocht waardoor de vraag is weggevallen.</div>`;
+    html+=`<div class="card"><div class="card-hdr"><span class="t">🟠 Out of stock — waarschijnlijk al lang uitverkocht</span><span class="m">${oosHistorisch.length} SKUs</span></div><div class="tbl-wrap"><table><thead><tr>
+      <th>SKU</th><th>Familie SKU</th><th>Titel</th><th>Verkoop 30d</th><th>Verkoop totaal</th><th>Prijs</th><th>OOS dagen</th><th>Verwachte levering</th>
+    </tr></thead><tbody>`;
+    oosHistorisch.slice(0,100).forEach(r=>{
+      html+=`<tr style="background:#fff7ed">
+        <td style="font-family:var(--mono);font-size:12px">${esc(r.sku)}</td>
+        <td style="font-family:var(--mono);font-size:12px">${esc(r.familie_sku)}</td>
+        <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis" title="${esc(r.titel)}">${esc(r.titel)}</td>
+        <td style="font-family:var(--mono);color:var(--muted)">0</td>
+        <td style="font-family:var(--mono);font-weight:500">${r.verkoop_totaal}</td>
+        <td style="font-family:var(--mono)">€${r.verkoopprijs.toFixed(2)}</td>
+        <td style="font-family:var(--mono);color:#c2410c">${r.out_of_stock_dagen!==null?r.out_of_stock_dagen+'d':'≥'+(Math.round((new Date()-new Date('2026-06-04'))/(86400000)))+'d'}</td>
+        <td style="font-family:var(--mono);font-size:11px">${esc(r.expected_stock_purchase_date||'—')}</td>
+      </tr>`;
+    });
+    if(oosHistorisch.length>100) html+=`<tr><td colspan="8" style="text-align:center;color:var(--muted);font-size:12px;padding:12px">... en ${oosHistorisch.length-100} meer</td></tr>`;
+    html+='</tbody></table></div></div>';
+  }
+
+  // ⚫ OOS nooit verkocht
+  if(oosNooit.length){
+    html+=`<div class="card"><div class="card-hdr"><span class="t">⚫ Out of stock — nooit verkocht</span><span class="m">${oosNooit.length} SKUs — mogelijk uitgesteld assortiment</span></div><div class="tbl-wrap"><table><thead><tr>
+      <th>SKU</th><th>Familie SKU</th><th>Titel</th><th>Prijs</th><th>Verwachte levering</th>
+    </tr></thead><tbody>`;
+    oosNooit.slice(0,50).forEach(r=>{
+      html+=`<tr>
+        <td style="font-family:var(--mono);font-size:12px">${esc(r.sku)}</td>
+        <td style="font-family:var(--mono);font-size:12px">${esc(r.familie_sku)}</td>
+        <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis">${esc(r.titel)}</td>
+        <td style="font-family:var(--mono)">€${r.verkoopprijs.toFixed(2)}</td>
+        <td style="font-family:var(--mono);font-size:11px">${esc(r.expected_stock_purchase_date||'—')}</td>
+      </tr>`;
+    });
+    if(oosNooit.length>50) html+=`<tr><td colspan="5" style="text-align:center;color:var(--muted);font-size:12px;padding:12px">... en ${oosNooit.length-50} meer</td></tr>`;
+    html+='</tbody></table></div></div>';
+  }
+
+  // 🟡 Bijna op
+  if(bijna.length){
+    html+=`<div class="card"><div class="card-hdr"><span class="t">🟡 Bijna op (≤14 dagen voorraad)</span><span class="m">${bijna.length} SKUs</span></div><div class="tbl-wrap"><table><thead><tr>
+      <th>SKU</th><th>Familie SKU</th><th>Titel</th><th>Voorraad</th><th>Per dag</th><th>Dagen voorraad</th><th>Verwachte stockout</th><th>Verwachte levering</th>
+    </tr></thead><tbody>`;
+    bijna.forEach(r=>{
+      html+=`<tr class="wr">
+        <td style="font-family:var(--mono);font-size:12px">${esc(r.sku)}</td>
+        <td style="font-family:var(--mono);font-size:12px">${esc(r.familie_sku)}</td>
+        <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis">${esc(r.titel)}</td>
+        <td style="font-family:var(--mono)">${r.voorraad}</td>
+        <td style="font-family:var(--mono)">${r.verkoop_per_dag}/dag</td>
+        <td style="font-family:var(--mono);font-weight:600;color:var(--yellow)">${r.dagen_voorraad}d</td>
+        <td style="font-family:var(--mono);font-size:11px">${r.verwachte_stockout}</td>
+        <td style="font-family:var(--mono);font-size:11px">${esc(r.expected_stock_purchase_date||'—')}</td>
+      </tr>`;
+    });
+    html+='</tbody></table></div></div>';
+  }
+
+  // 🐌 Slow movers
+  if(slowMovers.length){
+    html+=`<div class="card"><div class="card-hdr"><span class="t">🐌 Slow movers (>50 voorraad, 0 verkopen 30d)</span><span class="m">${slowMovers.length} SKUs</span></div><div class="tbl-wrap"><table><thead><tr>
+      <th>SKU</th><th>Familie SKU</th><th>Titel</th><th>Voorraad</th><th>Verkoop totaal</th><th>Voorraadwaarde</th><th>Prijs</th>
+    </tr></thead><tbody>`;
+    slowMovers.slice(0,50).forEach(r=>{
+      html+=`<tr>
+        <td style="font-family:var(--mono);font-size:12px">${esc(r.sku)}</td>
+        <td style="font-family:var(--mono);font-size:12px">${esc(r.familie_sku)}</td>
+        <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis">${esc(r.titel)}</td>
+        <td style="font-family:var(--mono)">${r.voorraad}</td>
+        <td style="font-family:var(--mono)">${r.verkoop_totaal}</td>
+        <td style="font-family:var(--mono)">€${r.voorraadwaarde.toLocaleString('nl-NL')}</td>
+        <td style="font-family:var(--mono)">€${r.verkoopprijs.toFixed(2)}</td>
+      </tr>`;
+    });
+    html+='</tbody></table></div></div>';
+  }
+
+  if(!oosActief.length&&!oosHistorisch.length&&!bijna.length) html='<div class="notice success">✓ Geen kritieke alerts.</div>';
+  document.getElementById('aContent').innerHTML=html;
+}
+
+// ── Import log ───────────────────────────────────────────
+async function loadLog(){
+  if(!sb) return;
+  const {data}=await sb.from('import_log').select('*').order('imported_at',{ascending:false}).limit(100);
+  if(!data||!data.length){
+    document.getElementById('lContent').innerHTML='<div class="notice info">Nog geen imports via de watcher. Data is direct geüpload op 4 juni 2026.</div>';
+    return;
+  }
+  let html=`<div class="card"><div class="tbl-wrap"><table><thead><tr><th>Bestand</th><th>Datum</th><th>Tijd</th><th>Regels</th><th>Status</th></tr></thead><tbody>`;
+  data.forEach(l=>{
+    const dt=new Date(l.imported_at);
+    html+=`<tr><td>${esc(l.filename)}</td><td style="font-family:var(--mono);font-size:11px">${dt.toLocaleDateString('nl-NL')}</td><td style="font-family:var(--mono);font-size:11px">${dt.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'})}</td><td style="font-family:var(--mono)">${l.row_count||0}</td><td><span class="badge ${l.status==='succes'?'ok':'err'}">${l.status}</span></td></tr>`;
+  });
+  html+='</tbody></table></div></div>';
+  document.getElementById('lContent').innerHTML=html;
+}
+
+// ── Export tab helpers ───────────────────────────────────
+let expGeselecteerd = new Set();
+let expZoekResultaten = [];
+
+function initExpTab(){
+  if(!allData) return;
+  expZoekResultaten = [...allData.combined];
+  renderExpLijst();
+  const tot = new Date().toISOString().split('T')[0];
+  const van = new Date(Date.now()-30*86400000).toISOString().split('T')[0];
+  document.getElementById('expVan').value = van;
+  document.getElementById('expTot').value = tot;
+  document.getElementById('expSkuZoek').addEventListener('keyup', e => { if(e.key==='Enter') expZoek(); });
+}
+
+function expZoek(){
+  if(!allData) return;
+  const q = document.getElementById('expSkuZoek').value.trim().toLowerCase();
+  expZoekResultaten = q
+    ? allData.combined.filter(r =>
+        r.sku.toLowerCase().includes(q) ||
+        r.titel.toLowerCase().includes(q) ||
+        r.familie_sku.toLowerCase().includes(q) ||
+        r.category.toLowerCase().includes(q))
+    : [...allData.combined];
+  renderExpLijst();
+}
+
+function renderExpLijst(){
+  const lijst = document.getElementById('expSkuLijst');
+  if(!expZoekResultaten.length){
+    lijst.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px">Geen resultaten</div>';
+    return;
+  }
+  let html = '';
+  expZoekResultaten.slice(0,300).forEach(r => {
+    const checked = expGeselecteerd.has(r.sku) ? 'checked' : '';
+    const kleur = r.voorraad===0 ? 'color:var(--red)' : '';
+    html += `<label style="display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--border-light);cursor:pointer;font-size:13px;user-select:none">
+      <input type="checkbox" ${checked} onchange="toggleSku('${r.sku.replace(/'/g,"\\'")}', this.checked)" style="width:14px;height:14px;flex-shrink:0">
+      <span style="font-family:var(--mono);font-size:11px;min-width:85px;flex-shrink:0;${kleur}">${esc(r.sku)}</span>
+      <span style="font-size:11px;color:var(--muted);min-width:100px;flex-shrink:0">${esc(r.familie_sku||'—')}</span>
+      <span style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1" title="${esc(r.titel)}">${esc(r.titel)}</span>
+      <span style="font-family:var(--mono);font-size:11px;flex-shrink:0;${kleur}">${r.voorraad}</span>
+    </label>`;
+  });
+  if(expZoekResultaten.length>300) html += `<div style="padding:10px 12px;font-size:12px;color:var(--muted);text-align:center">... ${expZoekResultaten.length-300} meer — verfijn uw zoekopdracht</div>`;
+  lijst.innerHTML = html;
+  updateExpCount();
+}
+
+function toggleSku(sku, checked){
+  if(checked) expGeselecteerd.add(sku);
+  else expGeselecteerd.delete(sku);
+  updateExpCount();
+}
+
+function expSelectAll(){
+  expZoekResultaten.slice(0,300).forEach(r => expGeselecteerd.add(r.sku));
+  renderExpLijst();
+}
+
+function expDeselectAll(){
+  expZoekResultaten.slice(0,300).forEach(r => expGeselecteerd.delete(r.sku));
+  renderExpLijst();
+}
+
+function updateExpCount(){
+  document.getElementById('expSelCount').textContent = `${expGeselecteerd.size} geselecteerd`;
+}
+
+async function doExport(fmt){
+  if(!allData){alert('Geen data.');return;}
+  const type = document.getElementById('expType').value;
+  const van  = document.getElementById('expVan')?.value || '';
+  const tot  = document.getElementById('expTot')?.value || '';
+  const msg  = document.getElementById('expMsg');
+  const prev = document.getElementById('expPreview');
+  if(prev) prev.innerHTML='';
+
+  const skus = expGeselecteerd.size > 0 ? [...expGeselecteerd] : allData.combined.map(r=>r.sku);
+  msg.innerHTML='<div class="notice info"><span class="spin"></span>Exporteren...</div>';
+  let data=[], naam='export';
+
+  try{
+    if(type==='actueel'){
+      data = allData.combined.filter(r => skus.includes(r.sku));
+      naam = 'actuele-voorraad';
+
+    } else if(type==='gemist'){
+      data = allData.combined
+        .filter(r => skus.includes(r.sku) && (r.gemiste_omzet>0||r.out_of_stock_dagen>0))
+        .map(r=>({
+          sku:r.sku, familie_sku:r.familie_sku, titel:r.titel, category:r.category,
+          verkoop_30d:r.verkoop_30d, verkoop_per_dag:r.verkoop_per_dag,
+          verkoopprijs:r.verkoopprijs, out_of_stock_dagen:r.out_of_stock_dagen||0,
+          gemist_per_dag:r.gemist_per_dag||0, gemiste_omzet_totaal:r.gemiste_omzet||0,
+          verwachte_levering:r.expected_stock_purchase_date||'',
+        }))
+        .sort((a,b)=>b.gemiste_omzet_totaal-a.gemiste_omzet_totaal);
+      naam='gemiste-omzet';
+
+    } else {
+      // Historie per dag met gemiste omzet
+      msg.innerHTML='<div class="notice info"><span class="spin"></span>Voorraadhistorie ophalen uit Supabase...</div>';
+      let vh=[], from=0, done=false;
+
+      // Batch per 500 SKUs max
+      const skuBatches=[];
+      for(let i=0;i<skus.length;i+=100) skuBatches.push(skus.slice(i,i+100));
+
+      for(const batch of skuBatches){
+        let q=sb.from('voorraad_historie').select('*').in('sku',batch);
+        if(van) q=q.gte('_import_datum',van);
+        if(tot) q=q.lte('_import_datum',tot);
+        q=q.order('sku').order('_import_datum');
+        from=0; done=false;
+        while(!done){
+          const {data:d}=await q.range(from,from+999);
+          vh.push(...(d||[])); done=(d||[]).length<1000; from+=1000;
+        }
+      }
+
+      // Groepeer snapshots per SKU voor OOS berekening
+      const skuSnaps={};
+      vh.forEach(r=>{if(!skuSnaps[r.sku])skuSnaps[r.sku]=[];skuSnaps[r.sku].push(r);});
+
+      const snapStart=snapDate||new Date('2026-06-04');
+
+      data=vh.map(r=>{
+        const p=allData.prodMap[r.sku]||{};
+        const qty=parseFloat(r.quantity_available)||0;
+        const sold30=parseFloat(r.quantity_sold_30_days)||0;
+        const prijs=parseFloat(r.sell_price_eur)||0;
+        const dpd=Math.round((sold30/30)*10)/10;
+
+        // Gemiste omzet = 1 dag × verkoop_per_dag × prijs (alleen als OOS met verkopen)
+        const oosGemist=qty===0&&sold30>0?Math.round(dpd*prijs):0;
+
+        return {
+          sku:r.sku, familie_sku:p.familie_sku||'', titel:p.titel||'', category:p.category||'',
+          datum:r._import_datum, voorraad:qty, verkoop_30d:sold30,
+          verkoop_per_dag:dpd, verkoopprijs:prijs,
+          out_of_stock:qty===0?'Ja':'Nee',
+          gemiste_omzet_die_dag:oosGemist,
+          verwachte_levering:r.expected_stock_purchase_date||'',
+        };
+      });
+      naam='voorraad-historie-detail';
+    }
+
+    if(!data.length){msg.innerHTML='<div class="notice warn">Geen data voor deze selectie.</div>';return;}
+
+    const totGemist=data.reduce((s,r)=>s+(r.gemiste_omzet_totaal||r.gemiste_omzet_die_dag||0),0);
+    if(prev) prev.innerHTML=`<div class="notice success" style="margin-top:10px">✓ ${data.length.toLocaleString('nl-NL')} regels — ${skus.length} SKUs${totGemist>0?` — gemiste omzet: <strong>€${Math.round(totGemist).toLocaleString('nl-NL')}</strong>`:''}</div>`;
+
+    const d=new Date().toISOString().split('T')[0];
+    if(fmt==='csv'){
+      const cols=Object.keys(data[0]);
+      let csv=cols.join(';')+'\n';
+      data.forEach(r=>csv+=cols.map(c=>`"${String(r[c]??'').replace(/"/g,'""')}"`).join(';')+'\n');
+      const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${naam}-${d}.csv`;a.click();
+    }else{
+      const wb=XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(data),'Data');
+      XLSX.writeFile(wb,`${naam}-${d}.xlsx`);
+    }
+    msg.innerHTML=`<div class="notice success">✓ ${data.length.toLocaleString('nl-NL')} regels geëxporteerd.</div>`;
+  }catch(e){msg.innerHTML=`<div class="notice err">Fout: ${esc(e.message)}</div>`;}
+}
+
+function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+document.querySelectorAll('.tab').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
+    if(!sb||!allData) return;
+    const t=btn.dataset.tab;
+    if(t==='dash') loadDash();
+    if(t==='voorraad') loadVoorraad();
+    if(t==='familie') loadFamilie();
+    if(t==='alerts') loadAlerts();
+    if(t==='log') loadLog();
+    if(t==='exp') initExpTab();
+  });
+});
+
+['vSku','vFam','vCat'].forEach(id=>{
+  document.getElementById(id)?.addEventListener('keyup',e=>{if(e.key==='Enter')loadVoorraad();});
+});
+document.getElementById('fFam')?.addEventListener('keyup',e=>{if(e.key==='Enter')loadFamilie();});
+
+loadConfig();
+</script>
+</body>
+</html>
